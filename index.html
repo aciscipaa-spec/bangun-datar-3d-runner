@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bangun Datar 3D Runner (IFP Ready)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(180deg, #4facfe 0%, #00f2fe 100%);
+      color: #1e293b;
+      touch-action: manipulation;
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.96);
+      border-radius: 16px;
+      padding: 12px 20px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+      font-weight: 800;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hearts {
+      color: #ef4444;
+      font-size: 22px;
+      letter-spacing: 2px;
+    }
+
+    /* Panel tombol berdekatan (dioptimalkan untuk TV IFP & layar sentuh) */
+    #ifp-pad-wrapper {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      z-index: 12;
+    }
+
+    #ifp-pad-wrapper.active {
+      display: block;
+    }
+
+    .ifp-cluster {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(8px);
+      padding: 10px;
+      border-radius: 22px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+    }
+
+    .vertical-pair {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ifp-btn {
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 16px;
+      color: #ffffff;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, filter 0.12s ease;
+      touch-action: manipulation;
+    }
+
+    .ifp-btn:active {
+      transform: scale(0.95);
+      filter: brightness(1.15);
+    }
+
+    .ifp-lane-btn {
+      background: #1e293b;
+      width: 84px;
+      height: 126px;
+      font-size: 22px;
+      flex-direction: column;
+    }
+
+    .ifp-jump-btn {
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      width: 132px;
+      height: 59px;
+      font-size: 18px;
+    }
+
+    .ifp-slide-btn {
+      background: linear-gradient(135deg, #d97706, #f59e0b);
+      width: 132px;
+      height: 59px;
+      font-size: 18px;
+    }
+
+    .ifp-sublabel {
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    @media (max-width: 640px) {
+      .hud-card {
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+      .hearts {
+        font-size: 16px;
+      }
+      .ifp-lane-btn {
+        width: 66px;
+        height: 108px;
+        font-size: 18px;
+      }
+      .ifp-jump-btn,
+      .ifp-slide-btn {
+        width: 106px;
+        height: 50px;
+        font-size: 15px;
+      }
+    }
+
+    /* Overlay layar mulai, kuis, dan selesai */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 20;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      background: #ffffff;
+      border-radius: 24px;
+      padding: 28px;
+      max-width: 640px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.38);
+      animation: popIn 0.22s ease-out;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.94); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    h1, h2, h3 {
+      margin-top: 0;
+      color: #0f172a;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .controls-info {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px;
+      margin: 14px 0 20px;
+      font-size: 15px;
+      line-height: 1.65;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      width: 100%;
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.3);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+    }
+
+    /* Pilihan ganda */
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 11px;
+      margin: 16px 0;
+    }
+
+    .option-btn {
+      text-align: left;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #1e293b;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .option-btn:hover:not(:disabled) {
+      border-color: #0284c7;
+      background: #f0f9ff;
+    }
+
+    .option-btn.selected {
+      border-color: #2563eb;
+      background: #dbeafe;
+    }
+
+    /* Uraian terbuka */
+    textarea.essay-input {
+      width: 100%;
+      min-height: 110px;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 14px;
+      font-family: inherit;
+      font-size: 15px;
+      resize: vertical;
+      margin: 12px 0 16px;
+      color: #0f172a;
+    }
+
+    textarea.essay-input:focus {
+      outline: none;
+      border-color: #0284c7;
+    }
+
+    /* Feedback jawaban */
+    .feedback-box {
+      margin-top: 14px;
+      padding: 15px;
+      border-radius: 14px;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+
+    .feedback-correct {
+      background: #dcfce7;
+      border: 1px solid #4ade80;
+      color: #14532d;
+    }
+
+    .feedback-wrong {
+      background: #fee2e2;
+      border: 1px solid #f87171;
+      color: #7f1d1d;
+    }
+
+    .summary-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .stat-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 22px;
+      font-weight: 800;
+      color: #0284c7;
+    }
+
+    .stat-lbl {
+      font-size: 13px;
+      color: #475569;
+      margin-top: 4px;
+    }
+
+    .toast {
+      position: fixed;
+      top: 82px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-card">
+      <span>Skor:</span>
+      <span id="hud-score">0</span>
+    </div>
+    <div class="hud-card">
+      <span>Soal:</span>
+      <span id="hud-progress">0/10</span>
+    </div>
+    <div class="hud-card">
+      <span>Nyawa:</span>
+      <span id="hud-lives" class="hearts">♥♥♥</span>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- Panel Tombol Berdekatan untuk TV IFP & Sentuh -->
+  <div id="ifp-pad-wrapper">
+    <div class="ifp-cluster">
+      <button type="button" class="ifp-btn ifp-lane-btn" id="btn-left" aria-label="Pindah Kiri">
+        <span>◀</span>
+        <span class="ifp-sublabel">Kiri</span>
+      </button>
+
+      <div class="vertical-pair">
+        <button type="button" class="ifp-btn ifp-jump-btn" id="btn-jump" aria-label="Loncat">
+          <span>▲ LONCAT</span>
+        </button>
+        <button type="button" class="ifp-btn ifp-slide-btn" id="btn-slide" aria-label="Tunduk">
+          <span>▼ TUNDUK</span>
+        </button>
+      </div>
+
+      <button type="button" class="ifp-btn ifp-lane-btn" id="btn-right" aria-label="Pindah Kanan">
+        <span>▶</span>
+        <span class="ifp-sublabel">Kanan</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Layar Mulai -->
+  <div id="start-overlay" class="overlay">
+    <div class="modal-card">
+      <div class="badge">EDUKASI 3D • BANGUN DATAR • IFP READY</div>
+      <h2>Lari &amp; Jawab Kuis Bangun Datar</h2>
+      <p>
+        Berlari melewati lintasan 3D gaya <em>endless runner</em>, kumpulkan koin, hindari rintangan,
+        dan jawab <strong>5 soal pilihan ganda</strong> serta <strong>5 soal uraian terbuka</strong> di setiap Gerbang Kuis.
+      </p>
+      <div class="controls-info">
+        <strong>Cara Bermain di TV IFP / Layar Sentuh:</strong><br />
+        • Tekan tombol berdekatan di bagian bawah: <strong>◀ Kiri</strong>, <strong>▶ Kanan</strong>, <strong>▲ LONCAT</strong>, dan <strong>▼ TUNDUK</strong>.<br />
+        • Bisa juga <em>swipe</em> langsung di layar atau gunakan keyboard (<strong>A/D</strong> atau <strong>Panah</strong>).
+      </div>
+      <button type="button" id="btn-start" class="btn-primary">Mainkan Sekarang</button>
+    </div>
+  </div>
+
+  <!-- Modal Kuis -->
+  <div id="quiz-overlay" class="overlay hidden">
+    <div class="modal-card">
+      <div id="quiz-type-badge" class="badge">PILIHAN GANDA</div>
+      <h3 id="quiz-question-title">Soal 1/10</h3>
+      <p id="quiz-question-text" style="font-size: 16px; line-height: 1.55; font-weight: 600;"></p>
+
+      <div id="quiz-mc-container" class="options-grid"></div>
+
+      <div id="quiz-essay-container" style="display: none;">
+        <textarea id="quiz-essay-input" class="essay-input" placeholder="Tuliskan jawaban uraianmu di sini... (tidak harus sama persis dengan kunci jawaban)"></textarea>
+        <button type="button" id="btn-submit-essay" class="btn-primary">Kirim Jawaban</button>
+      </div>
+
+      <div id="quiz-feedback" class="feedback-box" style="display: none;"></div>
+      <button type="button" id="btn-continue" class="btn-primary" style="display: none; margin-top: 14px;">Lanjutkan Lari</button>
+    </div>
+  </div>
+
+  <!-- Layar Selesai -->
+  <div id="end-overlay" class="overlay hidden">
+    <div class="modal-card">
+      <div class="badge">PERMAINAN SELESAI</div>
+      <h2 id="end-title">Hebat! Kuis Selesai</h2>
+      <p id="end-subtitle">Berikut ringkasan hasil petualangan bangun datarmu:</p>
+      <div class="summary-stats">
+        <div class="stat-box">
+          <div id="end-score" class="stat-val">0</div>
+          <div class="stat-lbl">Total Skor</div>
+        </div>
+        <div class="stat-box">
+          <div id="end-correct" class="stat-val">0/10</div>
+          <div class="stat-lbl">Jawaban Benar</div>
+        </div>
+        <div class="stat-box">
+          <div id="end-coins" class="stat-val">0</div>
+          <div class="stat-lbl">Koin Terkumpul</div>
+        </div>
+      </div>
+      <button type="button" id="btn-restart" class="btn-primary">Main Lagi</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // =========================================================================
+    // BANK SOAL (5 PILIHAN GANDA + 5 URAIAN TERBUKA)
+    // =========================================================================
+    const bankSoal = [
+      // --- 5 PILIHAN GANDA ---
+      {
+        tipe: "pilihan_ganda",
+        pertanyaan: "1. Rina sedang membantu ibu menata meja makan. Ia melihat piring berbentuk lingkaran dan buku catatan berbentuk persegi panjang. Jika Rina menemukan benda berbentuk seperti ubin persegi, benda yang mungkin memiliki bentuk sama adalah ....",
+        pilihan: {
+          A: "Jam dinding bulat",
+          B: "Lantai keramik berbentuk persegi",
+          C: "Penggaris segitiga",
+          D: "Piring makan"
+        },
+        jawabanBenar: "B",
+        pembahasan: "Ubin persegi memiliki bentuk yang sama dengan lantai keramik berbentuk persegi."
+      },
+      {
+        tipe: "pilihan_ganda",
+        pertanyaan: "2. Edo menemukan tiga benda, yaitu penggaris segitiga, jam dinding, dan buku. Ia ingin mengelompokkan benda berdasarkan bentuk bangun datarnya. Pasangan benda yang memiliki bentuk berbeda adalah....",
+        pilihan: {
+          A: "Penggaris segitiga dan jam dinding",
+          B: "Jam dinding dan piring bulat",
+          C: "Buku dan papan tulis persegi panjang",
+          D: "Buku dan jam dinding"
+        },
+        jawabanBenar: "D",
+        pembahasan: "Buku berbentuk persegi panjang, sedangkan jam dinding umumnya berbentuk lingkaran sehingga bentuknya berbeda."
+      },
+      {
+        tipe: "pilihan_ganda",
+        pertanyaan: "3. Siti memiliki dua potongan kertas. Potongan pertama berbentuk persegi dan potongan kedua berbentuk segitiga. Jika dibandingkan, perbedaan yang tepat adalah....",
+        pilihan: {
+          A: "Persegi memiliki empat sisi, sedangkan segitiga memiliki tiga sisi.",
+          B: "Persegi memiliki tiga sisi, sedangkan segitiga memiliki empat sisi.",
+          C: "Persegi dan segitiga sama-sama memiliki empat sisi.",
+          D: "Persegi dan segitiga tidak memiliki titik sudut"
+        },
+        jawabanBenar: "A",
+        pembahasan: "Persegi mempunyai 4 sisi dan 4 titik sudut, sedangkan segitiga mempunyai 3 sisi dan 3 titik sudut."
+      },
+      {
+        tipe: "pilihan_ganda",
+        pertanyaan: "4. Beni ingin membuat kolase berbentuk rumah. Ia sudah menyiapkan persegi panjang untuk dinding dan segitiga untuk atap. Bentuk bangun datar yang paling sesuai untuk membuat jendela adalah ........",
+        pilihan: {
+          A: "Lingkaran",
+          B: "Persegi atau persegi panjang",
+          C: "Segitiga",
+          D: "Belah ketupat"
+        },
+        jawabanBenar: "B",
+        pembahasan: "Jendela rumah umumnya berbentuk persegi atau persegi panjang agar serasi dengan dinding."
+      },
+      {
+        tipe: "pilihan_ganda",
+        pertanyaan: "5. Lani membuat kolase menggunakan persegi dan persegi panjang saja. Ia ingin membuat kolasenya lebih menarik dengan menambahkan bentuk lain. Pilihan yang paling tepat adalah ........",
+        pilihan: {
+          A: "Menambahkan segitiga dan lingkaran.",
+          B: "Menggunakan persegi panjang saja.",
+          C: "Menghilangkan semua bentuk yang sudah ditempel.",
+          D: "Menempelkan semua kertas secara bertumpuk."
+        },
+        jawabanBenar: "A",
+        pembahasan: "Menambahkan variasi bentuk seperti segitiga dan lingkaran membuat kolase lebih hidup dan menarik."
+      },
+
+      // --- 5 URAIAN TERBUKA ---
+      {
+        tipe: "uraian",
+        pertanyaan: "6. Perhatikan benda-benda di sekitarmu, seperti buku, piring, dan penggaris segitiga. Tuliskan bentuk bangun datar dari ketiga benda tersebut!",
+        kataKunci: ["persegi panjang", "lingkaran", "segitiga"],
+        minimalCocok: 3,
+        contohJawaban: "Buku: persegi panjang. Piring: lingkaran. Penggaris segitiga: segitiga."
+      },
+      {
+        tipe: "uraian",
+        pertanyaan: "7. Perhatikan persegi dan persegi panjang. Apa persamaan dan perbedaan ciri-ciri kedua bangun datar tersebut?",
+        kataKunci: ["empat sisi", "4 sisi", "titik sudut", "sama panjang", "berhadapan"],
+        minimalCocok: 2,
+        contohJawaban: "Persamaannya memiliki empat sisi dan empat titik sudut. Perbedaannya, persegi memiliki empat sisi sama panjang, sedangkan persegi panjang memiliki sisi yang berhadapan sama panjang."
+      },
+      {
+        tipe: "uraian",
+        pertanyaan: "8. Riko mengelompokkan persegi dan segitiga karena menurutnya kedua bangun tersebut memiliki jumlah sisi yang sama. Apakah pengelompokan Riko benar? Jelaskan alasanmu!",
+        kataKunci: ["tidak benar", "salah", "tidak sama", "empat sisi", "4 sisi", "tiga sisi", "3 sisi"],
+        minimalCocok: 2,
+        contohJawaban: "Tidak benar. Persegi memiliki empat sisi, sedangkan segitiga memiliki tiga sisi, sehingga jumlah sisinya tidak sama."
+      },
+      {
+        tipe: "uraian",
+        pertanyaan: "9. Kamu diminta membuat kolase berbentuk ikan menggunakan minimal tiga jenis bangun datar. Sebutkan bentuk bangun datar yang akan kamu gunakan untuk membuat badan, ekor, dan bagian lainnya!",
+        kataKunci: ["oval", "lingkaran", "segitiga", "persegi", "badan", "ekor", "mata", "sirip"],
+        minimalCocok: 2,
+        contohJawaban: "Contoh: badan ikan berbentuk oval, ekor dan sirip berbentuk segitiga, serta mata berbentuk lingkaran."
+      },
+      {
+        tipe: "uraian",
+        pertanyaan: "10. Perhatikan rancangan kolase rumah berikut: Atap menggunakan segitiga, dinding menggunakan persegi, pintu menggunakan persegi panjang. Jika kamu ingin menambahkan dua bentuk bangun datar lain agar kolase lebih menarik, bentuk apa yang akan kamu tambahkan? Jelaskan bagian gambar yang akan menggunakan bentuk tersebut!",
+        kataKunci: ["lingkaran", "segitiga", "persegi", "persegi panjang", "matahari", "pagar", "jendela", "awan", "bunga", "jalan"],
+        minimalCocok: 2,
+        contohJawaban: "Contoh: lingkaran untuk matahari dan persegi panjang untuk pagar (jawaban lain yang sesuai bentuk dan susunan kolase juga diterima)."
+      }
+    ];
+
+    // =========================================================================
+    // SETUP THREE.JS 3D SCENE
+    // =========================================================================
+    const container = document.getElementById("game-container");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.FogExp2(0x7dd3fc, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 220);
+    camera.position.set(0, 5.2, 9.5);
+    camera.lookAt(0, 1.5, -8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Pencahayaan
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(12, 22, 10);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 70;
+    const d = 18;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Konstanta jalur
+    const LANE_WIDTH = 2.8;
+    const LANES = [-LANE_WIDTH, 0, LANE_WIDTH];
+
+    // Lintasan utama
+    const trackGeo = new THREE.BoxGeometry(LANE_WIDTH * 3 + 1.2, 0.6, 200);
+    const trackMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+    const trackMesh = new THREE.Mesh(trackGeo, trackMat);
+    trackMesh.position.set(0, -0.3, -75);
+    trackMesh.receiveShadow = true;
+    scene.add(trackMesh);
+
+    // Rumput samping
+    const groundGeo = new THREE.BoxGeometry(120, 0.5, 200);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.9 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.position.set(0, -0.45, -75);
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Garis pemisah jalur yang bergerak
+    const laneStripes = [];
+    const stripeGeo = new THREE.BoxGeometry(0.14, 0.05, 3.2);
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+    for (let z = 10; z > -130; z -= 8) {
+      [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5].forEach((xPos) => {
+        const s = new THREE.Mesh(stripeGeo, stripeMat);
+        s.position.set(xPos, 0.02, z);
+        scene.add(s);
+        laneStripes.push(s);
+      });
+    }
+
+    // Dekorasi pohon/blok low-poly di sisi kiri & kanan
+    const sceneryItems = [];
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e });
+    const treeLeafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a });
+    const blockDecorMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+
+    for (let z = 8; z > -120; z -= 14) {
+      [-1, 1].forEach((side, idx) => {
+        const group = new THREE.Group();
+        if ((Math.abs(z) + idx) % 28 === 0) {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.5, 6), treeTrunkMat);
+          trunk.position.y = 0.75;
+          trunk.castShadow = true;
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.2, 6), treeLeafMat);
+          crown.position.y = 2.8;
+          crown.castShadow = true;
+          group.add(trunk, crown);
+        } else {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 2.2), blockDecorMat);
+          box.position.y = 1.1;
+          box.castShadow = true;
+          group.add(box);
+        }
+        group.position.set(side * (LANE_WIDTH * 1.5 + 3.4), 0, z);
+        scene.add(group);
+        sceneryItems.push(group);
+      });
+    }
+
+    // Karakter pemain low-poly
+    const playerGroup = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf97316 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.55), bodyMat);
+    torso.position.y = 1.25;
+    torso.castShadow = true;
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), headMat);
+    head.position.y = 2.22;
+    head.castShadow = true;
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.75, 0.4), legMat);
+    leftLeg.position.set(-0.24, 0.38, 0);
+    leftLeg.castShadow = true;
+
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.75, 0.4), legMat);
+    rightLeg.position.set(0.24, 0.38, 0);
+    rightLeg.castShadow = true;
+
+    playerGroup.add(torso, head, leftLeg, rightLeg);
+    scene.add(playerGroup);
+
+    // Gerbang Kuis 3D
+    const gateGroup = new THREE.Group();
+    const gateMat = new THREE.MeshStandardMaterial({
+      color: 0xa855f7,
+      emissive: 0x7e22ce,
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.72
+    });
+    const gateMesh = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3 + 0.6, 3.8, 0.45), gateMat);
+    gateMesh.position.y = 1.9;
+    const gateTopBar = new THREE.Mesh(
+      new THREE.BoxGeometry(LANE_WIDTH * 3 + 0.8, 0.45, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4 })
+    );
+    gateTopBar.position.y = 3.95;
+    gateGroup.add(gateMesh, gateTopBar);
+    gateGroup.position.set(0, 0, -65);
+    gateGroup.visible = false;
+    scene.add(gateGroup);
+
+    // =========================================================================
+    // STATE PERMAINAN
+    // =========================================================================
+    let gameState = "START"; // START | PLAYING | QUIZ | END
+    let currentLane = 1; // 0: kiri, 1: tengah, 2: kanan
+    let playerY = 0;
+    let playerVy = 0;
+    let isJumping = false;
+    let isSliding = false;
+    let slideTimer = 0;
+
+    let score = 0;
+    let coinsCollected = 0;
+    let lives = 3;
+    let baseSpeed = 14;
+    let currentSpeed = 14;
+    let distanceTraveled = 0;
+    let nextGateDistance = 75;
+    let gateActive = false;
+
+    let currentQuestionIndex = 0;
+    let correctCount = 0;
+    let selectedMcOption = null;
+    let questionAnswered = false;
+
+    const obstacles = [];
+    const coins = [];
+    let spawnTimer = 0;
+    let runCycle = 0;
+
+    // Elemen UI
+    const hudScore = document.getElementById("hud-score");
+    const hudProgress = document.getElementById("hud-progress");
+    const hudLives = document.getElementById("hud-lives");
+    const toastEl = document.getElementById("toast");
+
+    const startOverlay = document.getElementById("start-overlay");
+    const quizOverlay = document.getElementById("quiz-overlay");
+    const endOverlay = document.getElementById("end-overlay");
+    const ifpPadWrapper = document.getElementById("ifp-pad-wrapper");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+    }
+
+    function updateHUD() {
+      hudScore.textContent = Math.floor(score);
+      hudProgress.textContent = `${Math.min(currentQuestionIndex, bankSoal.length)}/${bankSoal.length}`;
+      const safeLives = Math.max(0, lives);
+      hudLives.textContent = "♥".repeat(safeLives) + "♡".repeat(Math.max(0, 3 - safeLives));
+    }
+
+    function clearEntities() {
+      obstacles.forEach((o) => scene.remove(o.mesh));
+      obstacles.length = 0;
+      coins.forEach((c) => scene.remove(c.mesh));
+      coins.length = 0;
+      gateActive = false;
+      gateGroup.visible = false;
+    }
+
+    function resetGame() {
+      clearEntities();
+      currentLane = 1;
+      playerY = 0;
+      playerVy = 0;
+      isJumping = false;
+      isSliding = false;
+      slideTimer = 0;
+      playerGroup.position.set(LANES[currentLane], 0, 0);
+      playerGroup.scale.set(1, 1, 1);
+
+      score = 0;
+      coinsCollected = 0;
+      lives = 3;
+      baseSpeed = 14;
+      currentSpeed = 14;
+      distanceTraveled = 0;
+      nextGateDistance = 70;
+      currentQuestionIndex = 0;
+      correctCount = 0;
+      spawnTimer = 0.6;
+      updateHUD();
+    }
+
+    // =========================================================================
+    // KONTROL GERAK PEMAIN
+    // =========================================================================
+    function moveLane(delta) {
+      if (gameState !== "PLAYING") return;
+      currentLane = Math.max(0, Math.min(2, currentLane + delta));
+    }
+
+    function triggerJump() {
+      if (gameState !== "PLAYING") return;
+      if (!isJumping) {
+        isJumping = true;
+        playerVy = 11.8;
+        isSliding = false;
+        playerGroup.scale.set(1, 1, 1);
+      }
+    }
+
+    function triggerSlide() {
+      if (gameState !== "PLAYING") return;
+      if (!isJumping && !isSliding) {
+        isSliding = true;
+        slideTimer = 0.72;
+        playerGroup.scale.set(1.15, 0.48, 1.15);
+      } else if (isJumping) {
+        playerVy = -14;
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        moveLane(-1);
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        moveLane(1);
+      } else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.key === " ") {
+        e.preventDefault();
+        triggerJump();
+      } else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") {
+        moveLane(0);
+        triggerSlide();
+      }
+    });
+
+    // Kontrol sentuh (swipe) pada area kanvas game
+    let touchStartX = 0;
+    let touchStartY = 0;
+    container.addEventListener("touchstart", (e) => {
+      if (e.touches.length > 0) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    container.addEventListener("touchend", (e) => {
+      if (gameState !== "PLAYING" || e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+      if (Math.max(absX, absY) < 26) return;
+
+      if (absX > absY) {
+        moveLane(dx > 0 ? 1 : -1);
+      } else {
+        if (dy < 0) triggerJump();
+        else triggerSlide();
+      }
+    }, { passive: true });
+
+    // Gunakan pointerdown agar responsif instan pada TV IFP / layar sentuh
+    function bindActionButton(id, fn) {
+      const el = document.getElementById(id);
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        fn();
+      });
+    }
+
+    bindActionButton("btn-left", () => moveLane(-1));
+    bindActionButton("btn-right", () => moveLane(1));
+    bindActionButton("btn-jump", triggerJump);
+    bindActionButton("btn-slide", triggerSlide);
+
+    // =========================================================================
+    // RINTANGAN & KOIN
+    // =========================================================================
+    function spawnWave() {
+      const zSpawn = -75;
+      const laneIdx = Math.floor(Math.random() * 3);
+      const obsType = Math.floor(Math.random() * 3);
+
+      let obsMesh;
+      let hitType = "full";
+      let minY = 0;
+      let maxY = 1.6;
+
+      if (obsType === 0) {
+        obsMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 1.05, 1.2),
+          new THREE.MeshStandardMaterial({ color: 0xef4444 })
+        );
+        obsMesh.position.set(LANES[laneIdx], 0.525, zSpawn);
+        hitType = "jump";
+        minY = 0;
+        maxY = 1.05;
+      } else if (obsType === 1) {
+        obsMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 1.1, 1.1),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+        );
+        obsMesh.position.set(LANES[laneIdx], 1.55, zSpawn);
+        hitType = "slide";
+        minY = 1.0;
+        maxY = 2.1;
+      } else {
+        obsMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 2.2, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+        );
+        obsMesh.position.set(LANES[laneIdx], 1.1, zSpawn);
+        hitType = "full";
+        minY = 0;
+        maxY = 2.2;
+      }
+
+      obsMesh.castShadow = true;
+      scene.add(obsMesh);
+      obstacles.push({
+        mesh: obsMesh,
+        lane: laneIdx,
+        hitType,
+        minY,
+        maxY,
+        hit: false
+      });
+
+      const coinLane = (laneIdx + 1 + Math.floor(Math.random() * 2)) % 3;
+      for (let i = 0; i < 3; i++) {
+        const coinMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.45, 0.16, 16),
+          new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xca8a04,
+            emissiveIntensity: 0.3
+          })
+        );
+        coinMesh.rotation.x = Math.PI / 2;
+        coinMesh.position.set(LANES[coinLane], 1.0, zSpawn - i * 2.4);
+        coinMesh.castShadow = true;
+        scene.add(coinMesh);
+        coins.push({ mesh: coinMesh, collected: false });
+      }
+    }
+
+    function damagePlayer(reasonMsg) {
+      lives -= 1;
+      updateHUD();
+      showToast(reasonMsg || "Nyawa berkurang 1!");
+      if (lives <= 0) {
+        finishGame("Kehabisan Nyawa!");
+      }
+    }
+
+    // =========================================================================
+    // LOGIKA KUIS (PILIHAN GANDA & URAIAN TERBUKA)
+    // =========================================================================
+    const quizTypeBadge = document.getElementById("quiz-type-badge");
+    const quizQuestionTitle = document.getElementById("quiz-question-title");
+    const quizQuestionText = document.getElementById("quiz-question-text");
+    const quizMcContainer = document.getElementById("quiz-mc-container");
+    const quizEssayContainer = document.getElementById("quiz-essay-container");
+    const quizEssayInput = document.getElementById("quiz-essay-input");
+    const btnSubmitEssay = document.getElementById("btn-submit-essay");
+    const quizFeedback = document.getElementById("quiz-feedback");
+    const btnContinue = document.getElementById("btn-continue");
+
+    function openQuizModal() {
+      if (currentQuestionIndex >= bankSoal.length) {
+        finishGame("Semua 10 Soal Berhasil Dilewati!");
+        return;
+      }
+
+      gameState = "QUIZ";
+      ifpPadWrapper.classList.remove("active");
+      selectedMcOption = null;
+      questionAnswered = false;
+      quizFeedback.style.display = "none";
+      btnContinue.style.display = "none";
+
+      const q = bankSoal[currentQuestionIndex];
+      quizQuestionTitle.textContent = `Soal ${currentQuestionIndex + 1} dari ${bankSoal.length}`;
+      quizQuestionText.textContent = q.pertanyaan;
+
+      if (q.tipe === "pilihan_ganda") {
+        quizTypeBadge.textContent = "PILIHAN GANDA";
+        quizMcContainer.style.display = "grid";
+        quizEssayContainer.style.display = "none";
+        quizMcContainer.innerHTML = "";
+
+        ["A", "B", "C", "D"].forEach((key) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "option-btn";
+          btn.textContent = `${key}. ${q.pilihan[key]}`;
+          btn.addEventListener("click", () => handleMcAnswer(key, btn));
+          quizMcContainer.appendChild(btn);
+        });
+      } else {
+        quizTypeBadge.textContent = "URAIAN TERBUKA";
+        quizMcContainer.style.display = "none";
+        quizEssayContainer.style.display = "block";
+        quizEssayInput.value = "";
+        quizEssayInput.disabled = false;
+        btnSubmitEssay.disabled = false;
+        setTimeout(() => quizEssayInput.focus(), 60);
+      }
+
+      quizOverlay.classList.remove("hidden");
+    }
+
+    function applyQuizResult(isCorrect, detailHtml) {
+      questionAnswered = true;
+      currentQuestionIndex += 1;
+      updateHUD();
+
+      quizFeedback.style.display = "block";
+      if (isCorrect) {
+        correctCount += 1;
+        score += 500;
+        updateHUD();
+        quizFeedback.className = "feedback-box feedback-correct";
+        quizFeedback.innerHTML = `<strong>Benar! +500 Poin</strong><br/>${detailHtml}`;
+      } else {
+        baseSpeed = Math.min(24, baseSpeed + 1.4);
+        quizFeedback.className = "feedback-box feedback-wrong";
+        quizFeedback.innerHTML = `<strong>Kurang Tepat (Kecepatan Lari Meningkat!)</strong><br/>${detailHtml}`;
+      }
+
+      btnContinue.style.display = "block";
+    }
+
+    function handleMcAnswer(chosenKey, clickedBtn) {
+      if (questionAnswered) return;
+      const q = bankSoal[currentQuestionIndex];
+      const allBtns = quizMcContainer.querySelectorAll(".option-btn");
+      allBtns.forEach((b) => (b.disabled = true));
+      clickedBtn.classList.add("selected");
+
+      const isCorrect = chosenKey === q.jawabanBenar;
+      applyQuizResult(
+        isCorrect,
+        `Jawaban benar: <strong>${q.jawabanBenar}. ${q.pilihan[q.jawabanBenar]}</strong><br/>${q.pembahasan}`
+      );
+    }
+
+    function handleEssaySubmit() {
+      if (questionAnswered) return;
+      const q = bankSoal[currentQuestionIndex];
+      const rawText = quizEssayInput.value.trim().toLowerCase();
+
+      if (!rawText) {
+        showToast("Silakan tulis jawabanmu terlebih dahulu.");
+        return;
+      }
+
+      quizEssayInput.disabled = true;
+      btnSubmitEssay.disabled = true;
+
+      let matchedKeywords = 0;
+      q.kataKunci.forEach((kw) => {
+        if (rawText.includes(kw.toLowerCase())) {
+          matchedKeywords += 1;
+        }
+      });
+
+      const isCorrect = matchedKeywords >= q.minimalCocok;
+      applyQuizResult(
+        isCorrect,
+        `Kata kunci terdeteksi: <strong>${matchedKeywords}</strong> (minimal ${q.minimalCocok} poin utama).<br/>Contoh jawaban: <em>${q.contohJawaban}</em>`
+      );
+    }
+
+    btnSubmitEssay.addEventListener("click", handleEssaySubmit);
+
+    btnContinue.addEventListener("click", () => {
+      quizOverlay.classList.add("hidden");
+      gateActive = false;
+      gateGroup.visible = false;
+
+      if (currentQuestionIndex >= bankSoal.length) {
+        finishGame("Seluruh 10 Soal Kuis Selesai!");
+      } else {
+        nextGateDistance = distanceTraveled + 85;
+        ifpPadWrapper.classList.add("active");
+        gameState = "PLAYING";
+      }
+    });
+
+    // =========================================================================
+    // MULAI & SELESAI PERMAINAN
+    // =========================================================================
+    function startGame() {
+      resetGame();
+      startOverlay.classList.add("hidden");
+      endOverlay.classList.add("hidden");
+      ifpPadWrapper.classList.add("active");
+      gameState = "PLAYING";
+    }
+
+    function finishGame(reason) {
+      gameState = "END";
+      ifpPadWrapper.classList.remove("active");
+      quizOverlay.classList.add("hidden");
+
+      document.getElementById("end-title").textContent = reason;
+      document.getElementById("end-subtitle").textContent =
+        `Kamu berhasil menjawab ${correctCount} dari ${bankSoal.length} soal dengan baik.`;
+      document.getElementById("end-score").textContent = Math.floor(score);
+      document.getElementById("end-correct").textContent = `${correctCount}/${bankSoal.length}`;
+      document.getElementById("end-coins").textContent = coinsCollected;
+
+      endOverlay.classList.remove("hidden");
+    }
+
+    document.getElementById("btn-start").addEventListener("click", startGame);
+    document.getElementById("btn-restart").addEventListener("click", startGame);
+
+    // =========================================================================
+    // LOOP ANIMASI 3D
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (gameState === "PLAYING") {
+        currentSpeed = baseSpeed;
+        const dz = currentSpeed * dt;
+        distanceTraveled += dz;
+        score += dz * 2.5;
+        updateHUD();
+
+        laneStripes.forEach((s) => {
+          s.position.z += dz;
+          if (s.position.z > 14) {
+            s.position.z -= 140;
+          }
+        });
+
+        sceneryItems.forEach((item) => {
+          item.position.z += dz;
+          if (item.position.z > 14) {
+            item.position.z -= 128;
+          }
+        });
+
+        const targetX = LANES[currentLane];
+        playerGroup.position.x += (targetX - playerGroup.position.x) * Math.min(1, dt * 14);
+
+        if (isJumping) {
+          playerY += playerVy * dt;
+          playerVy -= 29 * dt;
+          if (playerY <= 0) {
+            playerY = 0;
+            playerVy = 0;
+            isJumping = false;
+          }
+        }
+        playerGroup.position.y = playerY;
+
+        if (isSliding) {
+          slideTimer -= dt;
+          if (slideTimer <= 0) {
+            isSliding = false;
+            playerGroup.scale.set(1, 1, 1);
+          }
+        }
+
+        runCycle += dt * (currentSpeed * 0.9);
+        if (!isJumping) {
+          leftLeg.rotation.x = Math.sin(runCycle) * 0.7;
+          rightLeg.rotation.x = -Math.sin(runCycle) * 0.7;
+        } else {
+          leftLeg.rotation.x = -0.5;
+          rightLeg.rotation.x = 0.5;
+        }
+
+        if (!gateActive && currentQuestionIndex < bankSoal.length && distanceTraveled >= nextGateDistance) {
+          gateActive = true;
+          gateGroup.visible = true;
+          gateGroup.position.z = -72;
+          showToast("Gerbang Kuis mendekat!");
+        }
+
+        if (gateActive) {
+          gateGroup.position.z += dz;
+          if (gateGroup.position.z >= -0.6) {
+            openQuizModal();
+          }
+        } else {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnWave();
+            spawnTimer = Math.max(0.85, 1.55 - (currentSpeed - 14) * 0.04);
+          }
+        }
+
+        const playerBottom = playerY;
+        const playerTop = playerY + (isSliding ? 1.0 : 2.1);
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.mesh.position.z += dz;
+
+          if (!obs.hit && Math.abs(obs.mesh.position.z) < 0.95) {
+            const dx = Math.abs(playerGroup.position.x - obs.mesh.position.x);
+            const overlapY = playerTop > obs.minY + 0.12 && playerBottom < obs.maxY - 0.12;
+            if (dx < 1.15 && overlapY) {
+              obs.hit = true;
+              scene.remove(obs.mesh);
+              obstacles.splice(i, 1);
+              damagePlayer("Menabrak rintangan! Nyawa -1");
+              continue;
+            }
+          }
+
+          if (obs.mesh.position.z > 14) {
+            scene.remove(obs.mesh);
+            obstacles.splice(i, 1);
+          }
+        }
+
+        for (let i = coins.length - 1; i >= 0; i--) {
+          const c = coins[i];
+          c.mesh.position.z += dz;
+          c.mesh.rotation.y += dt * 3.5;
+
+          if (!c.collected) {
+            const distSq =
+              Math.pow(playerGroup.position.x - c.mesh.position.x, 2) +
+              Math.pow(playerGroup.position.y + 1.0 - c.mesh.position.y, 2) +
+              Math.pow(playerGroup.position.z - c.mesh.position.z, 2);
+
+            if (distSq < 1.75) {
+              c.collected = true;
+              coinsCollected += 1;
+              score += 50;
+              updateHUD();
+              scene.remove(c.mesh);
+              coins.splice(i, 1);
+              continue;
+            }
+          }
+
+          if (c.mesh.position.z > 14) {
+            scene.remove(c.mesh);
+            coins.splice(i, 1);
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateHUD();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
